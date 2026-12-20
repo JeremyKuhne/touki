@@ -26,7 +26,7 @@ public sealed class ArrayPoolList<T> : ArrayBackedList<T> where T : notnull
     /// <summary>
     ///  Initializes a new instance of the <see cref="ArrayPoolList{T}"/> class.
     /// </summary>
-    /// <param name="minimumCapacity">The initial capacity of the list.</param>
+    /// <param name="minimumCapacity">The minimum size of the first backing array, rented on demand.</param>
     public ArrayPoolList(int minimumCapacity = DefaultMinimumCapacity)
         : base([])
     {
@@ -35,15 +35,8 @@ public sealed class ArrayPoolList<T> : ArrayBackedList<T> where T : notnull
     }
 
     /// <inheritdoc/>
-    protected override T[] GetNewArray(int minimumCapacity)
-    {
-        if (minimumCapacity <= 0)
-        {
-            minimumCapacity = _minimumCapacity;
-        }
-
-        return ArrayPool<T>.Shared.Rent(minimumCapacity);
-    }
+    protected override T[] GetNewArray(int minimumCapacity) =>
+        ArrayPool<T>.Shared.Rent(Math.Max(_minimumCapacity, minimumCapacity));
 
     /// <inheritdoc/>
     protected override void ReturnArray(T[] array)
