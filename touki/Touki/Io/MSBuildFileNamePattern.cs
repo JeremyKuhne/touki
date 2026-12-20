@@ -3,7 +3,9 @@
 // See LICENSE file in the project root for full license information
 
 using Touki.Collections;
+#if !NETSTANDARD
 using Touki.Io.Globbing;
+#endif
 
 namespace Touki.Io;
 
@@ -12,6 +14,7 @@ namespace Touki.Io;
 /// </summary>
 internal readonly struct MSBuildFileNamePattern
 {
+#if !NETSTANDARD
     private readonly StringSegment _expression;
     private readonly StringSegment _logicalTrailingDotPattern;
     private readonly bool _hasLogicalTrailingDotPattern;
@@ -114,6 +117,7 @@ internal readonly struct MSBuildFileNamePattern
         ContainsStarDotStar(expression)
             || UsesDosDotSemantics(expression)
             || (matchType == MatchType.Win32 && ShouldEnforceLogicalMatch(expression));
+#endif
 
     /// <summary>
     ///  Rewrites effective filename-scope <c>*.*</c> sequences to <c>*</c>.
@@ -462,11 +466,12 @@ internal readonly struct MSBuildFileNamePattern
         sourcePositions.Add(sourcePosition);
     }
 
-    private static bool IsAllFilesWildcard(ReadOnlySpan<char> expression) =>
-        expression.SequenceEqual("*".AsSpan()) || expression.SequenceEqual("*.*".AsSpan());
-
     private static bool ContainsStarDotStar(ReadOnlySpan<char> expression) =>
         expression.IndexOf("*.*".AsSpan(), StringComparison.Ordinal) >= 0;
+
+#if !NETSTANDARD
+    private static bool IsAllFilesWildcard(ReadOnlySpan<char> expression) =>
+        expression.SequenceEqual("*".AsSpan()) || expression.SequenceEqual("*.*".AsSpan());
 
     private static bool UsesDosDotSemantics(ReadOnlySpan<char> expression) =>
         expression.Length >= 2
@@ -492,4 +497,5 @@ internal readonly struct MSBuildFileNamePattern
         return (hasThreeCharacterExtension && expression.IndexOf('*') >= 0)
             || (!expression.IsEmpty && expression[^1] == '?');
     }
+#endif
 }

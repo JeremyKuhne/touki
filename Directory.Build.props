@@ -36,6 +36,13 @@
     -->
     <DotNetFrameworkVersion>net472</DotNetFrameworkVersion>
 
+    <!--
+      .NET Standard 2.0 lets runtimes that are neither current .NET nor .NET Framework (older .NET Core, Mono,
+      Unity) consume the library. It shares the .NET Framework polyfill sources, but not Microsoft.IO.Redist,
+      which only ships .NET Framework assets.
+    -->
+    <DotNetStandardVersion>netstandard2.0</DotNetStandardVersion>
+
     <!-- C# Features -->
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -50,6 +50,7 @@ public static class Glob
         return specification.IsMatch(input);
     }
 
+#if !NETSTANDARD
     /// <summary>
     ///  Compiles <paramref name="pattern"/> and lazily enumerates matching files below
     ///  <paramref name="rootDirectory"/> as canonical root-relative paths.
@@ -116,4 +117,5 @@ public static class Glob
             }
         }
     }
+#endif
 }

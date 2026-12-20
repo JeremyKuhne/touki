@@ -4,6 +4,12 @@ When `touki` is consumed from the .NET Framework target (`net472`), the
 package supplies polyfills for many modern .NET BCL members so the same
 source code compiles and runs on both targets.
 
+The `netstandard2.0` target compiles the same tree, but its polyfills are
+generated as `internal` copies. They let the library's own code compile, but
+consumers don't see them. Framework-only sources use the `*.NetFramework.cs`
+suffix, and `netstandard2.0`-only polyfills live under
+[touki/Standard/](../../../../touki/Standard/).
+
 ## Where the polyfills live
 
 All polyfills live under [touki/Framework/Polyfills/](../../../../touki/Framework/Polyfills/),

@@ -1,4 +1,4 @@
-﻿# Touki (登器): Code for .NET and .NET Framework
+﻿# Touki (登器): Code for .NET, .NET Framework, and .NET Standard
 
 [![Build][build-badge]][build-workflow]
 [![codecov][codecov-badge]][codecov]
@@ -17,7 +17,7 @@
 [testsupport-nuget-badge]: https://img.shields.io/nuget/v/KlutzyNinja.Touki.TestSupport.svg?label=TestSupport
 [testsupport-nuget]: https://www.nuget.org/packages/KlutzyNinja.Touki.TestSupport/
 
-Provides useful functionality both for .NET and .NET Framework applications.
+Provides useful functionality for .NET, .NET Framework, and .NET Standard 2.0 applications and libraries.
 
 Tōki (登器) is the Japanese word for (Ninja) "climbing gear" or "climbing equipment". This library is designed to help
 developers "climb" the challenges of cross framework .NET development by providing tools and utilities that enhance
@@ -48,14 +48,17 @@ Some of the design goals include:
   wildcard dialects
 - Lazy file-system glob enumeration with include/exclude patterns,
   plus a compatibility-focused MSBuild result API with drive-root safety
+  (not available on .NET Standard 2.0)
 - Gitignore parsing with ordered include/exclude rules and best-effort text
-  clipboard access across supported desktop platforms
+  clipboard access across supported desktop platforms (Windows only in the
+  .NET Standard 2.0 build)
 - Raw `.resources` inspection, registered-type NRBF deserialization for trusted
   payloads, and NativeAOT-compatible string lookup from ILC-embedded resources,
   loose resources, or managed owner/satellite assemblies parsed as data
 - Interop ownership helpers that pair native handles with their managed owners
 - Polyfills for many modern .NET BCL APIs on .NET Framework 4.7.2 (see the
-  [polyfill guide](https://github.com/JeremyKuhne/touki/blob/main/.agents/skills/polyfill-dotnet-api/references/polyfill-layout.md))
+  [polyfill guide](https://github.com/JeremyKuhne/touki/blob/main/.agents/skills/polyfill-dotnet-api/references/polyfill-layout.md));
+  the .NET Standard 2.0 build uses them internally but doesn't expose them
 - A `DisposableBase` with double-disposal protection and disposal
   tracking helpers for diagnosing leaks
 - [Roslyn analyzers](https://github.com/JeremyKuhne/touki/blob/main/docs/analyzers.md)
@@ -124,7 +127,9 @@ one flags, and how to configure it.
 
 ## Requirements
 
-- .NET 10.0 or later **OR** .NET Framework 4.7.2 or later
+- .NET 10.0 or later, .NET Framework 4.7.2 or later, **OR** any .NET Standard 2.0
+  implementation (the .NET Standard 2.0 build omits file-system glob enumeration
+  and the public BCL polyfills)
 - C# 14.0 or later for the best experience
 - Any CPU architecture supported by .NET - the package ships
   architecture-neutral ("AnyCPU") assemblies with no native components, so

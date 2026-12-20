@@ -692,7 +692,7 @@ public ref partial struct ValueStringBuilder
     /// </remarks>
     /// <param name="writer">The text writer to write to.</param>
     public
-#if NET
+#if !NETFRAMEWORK
     readonly
 #endif
     void CopyTo(TextWriter writer)
@@ -714,6 +714,7 @@ public ref partial struct ValueStringBuilder
             return;
         }
 
+#if NETFRAMEWORK
         if (writer is IndentedTextWriter indentedWriter)
         {
             // Get the writer to write out tabs if needed and hope that the nested writer has an optimized path.
@@ -744,6 +745,10 @@ public ref partial struct ValueStringBuilder
 
         char[] chars = Unsafe.As<byte[], char[]>(ref _arrayToReturnToPool);
         writer.Write(chars, 0, _length);
+#else
+        // The StreamWriter shortcut above depends on .NET Framework's StreamWriter implementation.
+        writer.Write(AsSpan());
+#endif
 #endif
     }
 }

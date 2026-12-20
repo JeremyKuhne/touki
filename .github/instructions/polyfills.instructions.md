@@ -23,11 +23,22 @@ under `touki/Framework/Touki/...` with `Touki.*` namespaces.
 
 ## Rule 2: no `#if NETFRAMEWORK` inside `touki/Framework/`
 
-Everything under `touki/Framework/` already compiles only for the framework
-target. `#if NETFRAMEWORK` inside this tree is dead-code-by-construction and
-adds noise. Don't add it. If a polyfill needs to vary by sub-target (rare),
-prefer separate files per target with appropriate `<Compile>` conditions in
-the project file.
+Everything under `touki/Framework/` compiles only for the downlevel targets
+(`net472` and `netstandard2.0`). Don't add preprocessor conditions inside this
+tree; split target-specific code into separate files instead:
+
+- Code that only works on .NET Framework (for example, it depends on
+  `Microsoft.IO.Redist`) goes in a `*.NetFramework.cs` file. The project file
+  removes those files from the `netstandard2.0` build.
+- Code that only the `netstandard2.0` build needs goes under
+  `touki/Standard/`, using the same layout and namespace rules.
+
+On `netstandard2.0`, the build compiles generated copies of these polyfills
+with top-level `public` rewritten to `internal`, so they can't collide with
+the real BCL members when a modern runtime loads the package. Keep file-scoped
+namespaces and start top-level type declarations in column 0. For the selected
+compatibility files that extend public Touki partial types, the build instead
+internalizes their members and leaves the shared types public.
 
 ## Source-preference order (summary)
 

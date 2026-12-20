@@ -15,8 +15,11 @@ customizations (skills, prompts, custom agents, path-specific instructions), see
 
 ## Project overview
 
-`touki` is a C# library that targets both **.NET 10** and **.NET Framework 4.7.2**.
-All code must compile and behave correctly on both targets.
+`touki` is a C# library that targets **.NET 10**, **.NET Framework 4.7.2**, and
+**.NET Standard 2.0**. All code must compile and behave correctly on every target.
+The .NET Standard 2.0 build shares the `touki/Framework/` polyfill tree (compiled
+`internal`) and omits file-system enumeration; see
+[.github/instructions/polyfills.instructions.md](.github/instructions/polyfills.instructions.md).
 
 Top-level layout:
 
@@ -290,7 +293,9 @@ appear to catch a mistake.
 
 ## General guidance
 
-- Ensure code is cross-compatible with both .NET 10 and .NET Framework 4.7.2.
+- Ensure code is cross-compatible with .NET 10, .NET Framework 4.7.2, and .NET Standard 2.0.
+  Use `#if !NET` for code shared by both downlevel targets and `#if !NETSTANDARD` for
+  code excluded from .NET Standard only.
 - Check `GlobalUsings.cs` for global usings and don't add unnecessary usings.
 - **Prefer `Touki.EnumExtensions` over hand-written enum bitwise code** in
   production library code. `AreFlagsSet`, `AreAnyFlagsSet`,

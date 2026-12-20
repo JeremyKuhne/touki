@@ -36,6 +36,10 @@ namespace Touki.Io;
 ///   On .NET Framework only the Windows transport is compiled in; the runtime does not run on
 ///   any other platform.
 ///  </para>
+///  <para>
+///   The .NET Standard 2.0 build also includes only the Windows transport. On other platforms,
+///   clipboard operations return <see langword="false"/>.
+///  </para>
 /// </remarks>
 public static class Clipboard
 {
@@ -156,8 +160,12 @@ public static class Clipboard
         }
 
         return NullClipboardProvider.Instance;
-#else
+#elif NETFRAMEWORK
         return WindowsClipboardProvider.Instance;
+#else
+        return RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? WindowsClipboardProvider.Instance
+            : NullClipboardProvider.Instance;
 #endif
     }
 }

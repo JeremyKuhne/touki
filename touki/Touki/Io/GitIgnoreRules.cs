@@ -71,6 +71,7 @@ public sealed class GitIgnoreRules
         return IsIgnoredFileCore(rootRelativeFilePath);
     }
 
+#if !NETSTANDARD
     /// <summary>
     ///  Creates a reusable matcher whose successful file results mean included.
     /// </summary>
@@ -82,6 +83,7 @@ public sealed class GitIgnoreRules
     /// </summary>
     /// <returns>The reusable matcher definition.</returns>
     public IFileSystemMatcher CreateIgnoredMatcher() => new GitIgnoreFileSystemMatcher(this, matchIgnored: true);
+#endif
 
     /// <summary>
     ///  Determines whether a canonical file path or one of its ancestor directories is ignored.

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 // See LICENSE file in the project root for full license information
 
+#if !NETSTANDARD
 using System.Threading;
+#endif
 
 namespace Touki.Io.Globbing;
 
@@ -35,7 +37,9 @@ namespace Touki.Io.Globbing;
 /// </remarks>
 public sealed partial class GlobSpecification
 {
+#if !NETSTANDARD
     private IFileSystemMatcher? _fileSystemMatcher;
+#endif
 
     private readonly GlobStrategy _strategy;
     private readonly MSBuildTrailingDotState? _msbuildTrailingDotState;
@@ -913,6 +917,7 @@ public sealed partial class GlobSpecification
         return Negated ? !matched : matched;
     }
 
+#if !NETSTANDARD
     /// <summary>
     ///  Creates a reusable definition that binds this specification to a root for each file-system enumeration.
     /// </summary>
@@ -934,6 +939,7 @@ public sealed partial class GlobSpecification
     /// <param name="rootDirectory">The enumeration root, or <see langword="null"/> when unbound.</param>
     /// <returns>The created matcher session.</returns>
     internal GlobMatch CreateSession(string? rootDirectory = null) => new(this, rootDirectory);
+#endif
 
     /// <summary>
     ///  Splits <paramref name="input"/> into a directory-prefix span (ending with

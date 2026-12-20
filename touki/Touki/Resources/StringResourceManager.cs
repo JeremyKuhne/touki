@@ -5,7 +5,9 @@
 using System.Globalization;
 using System.Reflection;
 using System.Resources;
+#if !NETSTANDARD
 using System.Threading;
+#endif
 
 namespace Touki.Resources;
 

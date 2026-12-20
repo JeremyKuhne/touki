@@ -377,6 +377,7 @@ public class PathsTests
 
     public static IEnumerable<(string, string)> RemoveRelativeSegmentsUncData()
     {
+        yield return (@"Server\Share",                         @"Server\Share");
         yield return (@"Server\Share\git\runtime",             @"Server\Share\git\runtime");
         yield return (@"Server\Share\\git\runtime",            @"Server\Share\git\runtime");
         yield return (@"Server\Share\git\\runtime",            @"Server\Share\git\runtime");
