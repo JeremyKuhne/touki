@@ -302,6 +302,22 @@ public class ArrayPoolListTests
     }
 
     [TestMethod]
+    public void EnsureCapacity_RequestBelowConstructorMinimum_HonorsConstructorMinimum()
+    {
+        using ArrayPoolList<int> list = new(minimumCapacity: 256);
+
+        list.EnsureCapacity(1).Should().BeGreaterThanOrEqualTo(256);
+    }
+
+    [TestMethod]
+    public void EnsureCapacity_RequestAboveConstructorMinimum_HonorsRequestedCapacity()
+    {
+        using ArrayPoolList<int> list = new(minimumCapacity: 16);
+
+        list.EnsureCapacity(256).Should().BeGreaterThanOrEqualTo(256);
+    }
+
+    [TestMethod]
     public void EnsureCapacity_GrowsCapacity()
     {
         using ArrayPoolList<int> list = new(10);
