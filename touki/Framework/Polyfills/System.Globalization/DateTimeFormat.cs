@@ -285,7 +285,7 @@ internal static class DateTimeFormat
         if (dtfi.Calendar.IsLeapYear(dtfi.Calendar.GetYear(time)))
         {
             // This month is in a leap year
-            return dtfi.GetMonthName(month, MonthNameStyles.LeapYear, repeatCount == 3);
+            return dtfi.GetLeapYearMonthName(time, repeatCount == 3);
         }
 
         // This is in a regular year.

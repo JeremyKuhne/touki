@@ -823,7 +823,14 @@ public readonly struct StringSegment :
     ///  Gets the hash code for the segment.
     /// </summary>
     /// <returns>A hash code for the segment.</returns>
-    public override int GetHashCode() => string.GetHashCode(AsSpan());
+    public override int GetHashCode()
+    {
+#if NETSTANDARD
+        return ToString().GetHashCode();
+#else
+        return string.GetHashCode(AsSpan());
+#endif
+    }
 
     /// <summary>
     ///  The C# compiler pattern needed to pin the segment in memory.

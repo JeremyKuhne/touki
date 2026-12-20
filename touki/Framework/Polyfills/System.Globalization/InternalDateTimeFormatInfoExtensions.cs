@@ -51,6 +51,22 @@ internal static class InternalDateTimeFormatInfoExtensions
             : monthNamesArray[month - 1];
     }
 
+    /// <summary>
+    ///  Gets the leap-year month name for the specified date.
+    /// </summary>
+    /// <param name="formatInfo">The date-time format information.</param>
+    /// <param name="date">The date whose leap-year month name to retrieve.</param>
+    /// <param name="abbreviated">Whether to return an abbreviated name.</param>
+    /// <returns>The leap-year month name.</returns>
+    internal static string GetLeapYearMonthName(
+        this DateTimeFormatInfo formatInfo,
+        DateTime date,
+        bool abbreviated)
+    {
+        int month = formatInfo.Calendar.GetMonth(date);
+        return formatInfo.GetMonthName(month, MonthNameStyles.LeapYear, abbreviated);
+    }
+
     internal static int FormatFlags(this DateTimeFormatInfo formatInfo)
     {
         // This is a bitmask of DateTimeFormatFlags

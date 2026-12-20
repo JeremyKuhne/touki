@@ -59,6 +59,9 @@
   <Project Path="test/touki.tests/touki.tests.csproj" Id="19ab971c-bbbf-45f9-8a09-11054caec775">
     <Platform Project="x64" />
   </Project>
+  <Project Path="test/touki.standard.tests/touki.standard.tests.csproj">
+    <Platform Project="AnyCPU" />
+  </Project>
   <Project Path="touki.resources.generator/touki.resources.generator.csproj">
     <Platform Project="AnyCPU" />
   </Project>

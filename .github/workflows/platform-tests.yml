@@ -217,6 +217,18 @@ jobs:
         if ($LASTEXITCODE -ne 0) {
           throw "Tests failed with exit code $LASTEXITCODE."
         }
+    - name: Test .NET Standard 2.0 asset
+      if: inputs.tfm == 'net10.0' && inputs.configuration == 'Release'
+      shell: pwsh
+      run: |
+        dotnet run `
+          --project test/touki.standard.tests/touki.standard.tests.csproj `
+          --configuration Release `
+          -p:Platform=AnyCPU `
+          -p:Platforms=AnyCPU
+        if ($LASTEXITCODE -ne 0) {
+          throw "Standard asset tests failed with exit code $LASTEXITCODE."
+        }
     - name: Build additional target framework
       if: inputs.additional-tfm != ''
       shell: pwsh

@@ -143,8 +143,12 @@
                                                Framework/Polyfills/System.Threading/ThreadBlockingInfo.cs;
                                                Framework/Polyfills/System.Threading/WaitHandleExtensions.cs" />
     <Compile Remove="@(_ToukiNetFrameworkSynchronization)" />
+    <Compile Remove="Framework/Polyfills/System.Globalization/InternalDateTimeFormatInfoExtensions.cs" />
+    <Compile Remove="Framework/Touki/EnumDataCache.cs" />
+    <Compile Remove="Framework/Touki/Globalization/NumberFormatInfoExtensions.cs" />
     <_ToukiInternalPolyfill Include="Framework/Polyfills/**/*.cs"
-                           Exclude="@(_ToukiNetFrameworkSynchronization)"
+                           Exclude="@(_ToukiNetFrameworkSynchronization);
+                                    Framework/Polyfills/System.Globalization/InternalDateTimeFormatInfoExtensions.cs"
                            VisibilityPattern="(?m)^()public\b" />
     <!-- These members extend public Touki partial types, so only change the member visibility. -->
     <_ToukiInternalPolyfill Include="Framework/Touki/Text/StringExtensions.cs;
