@@ -25,6 +25,7 @@ public static class Paths
     /// </remarks>
     public const int MaxShortPath = 260;
 
+#if !NETSTANDARD
     /// <summary>
     ///  The default match casing for the current operating system.
     /// </summary>
@@ -77,6 +78,7 @@ public static class Paths
                 name,
                 ignoreCase: GetFinalCasing(matchCasing) == MatchCasing.CaseInsensitive)
         };
+#endif
 
     /// <summary>
     ///  Returns <see langword="true"/> if the second directory is the same as or a subdirectory of the first directory.
@@ -219,7 +221,10 @@ public static class Paths
         int rootLength = Path.GetPathRoot(path).Length;
         bool fullyQualified = Path.IsPathFullyQualified(path);
 
-        if (rootLength > 2 && path[rootLength - 1] != Path.DirectorySeparatorChar)
+        if (rootLength > 2
+            && rootLength < pathLength
+            && path[rootLength - 1] != Path.DirectorySeparatorChar
+            && path[rootLength] == Path.DirectorySeparatorChar)
         {
             // This is important for UNCs ("\\Server\Share\" returns "\\Server\Share").
             // Drive relative paths (e.g. "C:a" instead of "C:\a") will return a root length of 2, which is correct.
@@ -319,6 +324,7 @@ public static class Paths
         return true;
     }
 
+#if !NETSTANDARD
     /// <summary>
     ///  Returns <see langword="true"/> if <paramref name="pattern1"/> can never match <paramref name="pattern2"/>
     /// </summary>
@@ -424,4 +430,5 @@ public static class Paths
         // We cannot prove exclusivity with simple prefix/suffix analysis.
         return false;
     }
+#endif
 }

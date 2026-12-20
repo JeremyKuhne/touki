@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 // See LICENSE file in the project root for full license information
 
+#if !NETSTANDARD
 using System.Threading;
+#endif
 
 namespace Touki;
 

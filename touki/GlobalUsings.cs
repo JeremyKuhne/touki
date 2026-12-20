@@ -29,8 +29,10 @@ global using SearchOption = Microsoft.IO.SearchOption;
 
 // Open generic types cannot be mapped with using aliases.
 global using Microsoft.IO.Enumeration;
-#else
+#elif NET
 global using System.IO.Enumeration;
+#elif NETSTANDARD
+global using Lock = object;
 #endif
 
 global using Marshal = System.Runtime.InteropServices.Marshal;

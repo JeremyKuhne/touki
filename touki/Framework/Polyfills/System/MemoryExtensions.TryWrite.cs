@@ -20,6 +20,9 @@ public static partial class MemoryExtensions
         [InterpolatedStringHandlerArgument(nameof(destination))] ref TryWriteInterpolatedStringHandler handler,
         out int charsWritten)
     {
+        // The span argument isn't used directly; the compiler uses it to create the handler.
+        _ = destination;
+
         if (handler._success)
         {
             charsWritten = handler._pos;
@@ -37,8 +40,12 @@ public static partial class MemoryExtensions
         this Span<char> destination,
         IFormatProvider? provider,
         [InterpolatedStringHandlerArgument(nameof(destination), nameof(provider))] ref TryWriteInterpolatedStringHandler handler,
-        out int charsWritten) =>
-        TryWrite(destination, ref handler, out charsWritten);
+        out int charsWritten)
+    {
+        // The provider argument isn't used directly; the compiler uses it to create the handler.
+        _ = provider;
+        return TryWrite(destination, ref handler, out charsWritten);
+    }
 
     /// <summary>
     ///  Provides a handler used by the language compiler to format interpolated strings into character spans.

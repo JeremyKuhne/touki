@@ -3,7 +3,9 @@
 // See LICENSE file in the project root for full license information
 
 using System.Text;
+#if !NETSTANDARD
 using System.Threading;
+#endif
 
 namespace Touki.Resources;
 

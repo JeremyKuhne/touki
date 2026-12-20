@@ -26,6 +26,27 @@ public ref partial struct ValueStringBuilder
             return true;
         }
 
+#if NETSTANDARD
+        if (typeof(T) == typeof(sbyte)
+            || typeof(T) == typeof(byte)
+            || typeof(T) == typeof(short)
+            || typeof(T) == typeof(ushort)
+            || typeof(T) == typeof(int)
+            || typeof(T) == typeof(uint)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(decimal)
+            || typeof(T) == typeof(float)
+            || typeof(T) == typeof(double)
+            || typeof(T) == typeof(DateTime)
+            || typeof(T) == typeof(DateTimeOffset))
+        {
+            IFormattable formattable = (IFormattable)value;
+            Append(formattable.ToString(format.IsEmpty ? null : format.ToString(), formatProvider));
+            return true;
+        }
+#endif
+
         if (typeof(T) == typeof(bool))
         {
             AppendLiteral(Unsafe.As<T, bool>(ref value).ToString());

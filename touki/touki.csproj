@@ -10,7 +10,7 @@
       Multitarget .NET Core and .NET Framework
       https://learn.microsoft.com/dotnet/standard/frameworks
     -->
-    <TargetFrameworks>$(DotNetCoreVersion);$(DotNetCoreNextVersion);$(DotNetFrameworkVersion)</TargetFrameworks>
+    <TargetFrameworks>$(DotNetCoreVersion);$(DotNetCoreNextVersion);$(DotNetFrameworkVersion);$(DotNetStandardVersion)</TargetFrameworks>
 
     <!--
       We don't want to have implicit usings as we're retargeting System.IO to Microsoft.IO
@@ -31,9 +31,17 @@
 
   <!--
     Target framework specific properties and items
+
+    .NET Framework and .NET Standard are both "downlevel" targets that compile the Framework polyfill sources.
   -->
 
-  <PropertyGroup Condition="'$(TargetFramework)' != '$(DotNetFrameworkVersion)'">
+  <PropertyGroup>
+    <ToukiIsDownlevel>false</ToukiIsDownlevel>
+    <ToukiIsDownlevel Condition="'$(TargetFramework)' == '$(DotNetFrameworkVersion)'
+                                 Or '$(TargetFramework)' == '$(DotNetStandardVersion)'">true</ToukiIsDownlevel>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ToukiIsDownlevel)' != 'true'">
     <!--
       Mark as Native AOT compatible. This will enable relevant analyzers.
       https://learn.microsoft.com/dotnet/core/deploying/native-aot/#aot-compatibility-analyzers
@@ -44,9 +52,18 @@
     <DefaultItemExcludes >$(DefaultItemExcludes);**/Framework/**/*</DefaultItemExcludes>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' != '$(DotNetFrameworkVersion)'">
+  <ItemGroup Condition="'$(ToukiIsDownlevel)' != 'true'">
     <!-- Include the Framework specific items as none so we can see them easily in the Solution Explorer. -->
     <None Include="**/Framework/**/*" />
+  </ItemGroup>
+
+  <!-- The Standard folder holds polyfills that only .NET Standard needs (.NET Framework gets them from packages). -->
+  <PropertyGroup Condition="'$(TargetFramework)' != '$(DotNetStandardVersion)'">
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/Standard/**/*</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != '$(DotNetStandardVersion)'">
+    <None Include="**/Standard/**/*" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == '$(DotNetFrameworkVersion)'">
@@ -60,6 +77,9 @@
 
     <!-- This gets us .NET 6 System.IO repackaged for .NET Framework. -->
     <PackageReference Include="Microsoft.IO.Redist" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ToukiIsDownlevel)' == 'true'">
     <!-- This gets us Span. -->
     <PackageReference Include="System.Memory" />
     <!-- This provides Range and Index support downlevel. -->
@@ -70,6 +90,136 @@
     <!-- This provides PE metadata reading for managed resource assemblies downlevel. -->
     <PackageReference Include="System.Reflection.Metadata" />
   </ItemGroup>
+
+  <!--
+    File system enumeration (FileSystemEnumerator, FileSystemEntry, EnumerationOptions) comes from Microsoft.IO.Redist
+    on .NET Framework, which has no .NET Standard assets. Polyfilling the System.IO.Enumeration types would conflict
+    with the real ones when the .NET Standard build runs on .NET Core, so the enumerators and file system matchers are
+    not part of the .NET Standard surface.
+  -->
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(DotNetStandardVersion)'">
+    <!-- Shared doc comments reference the excluded types. The other targets still validate every cref. -->
+    <NoWarn>$(NoWarn);CS1574</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == '$(DotNetStandardVersion)'">
+    <!-- Framework sources that only apply to .NET Framework (they depend on Microsoft.IO.Redist, etc.). -->
+    <Compile Remove="Framework/**/*.NetFramework.cs" />
+    <Compile Remove="Touki/Io/Composite*.cs" />
+    <Compile Remove="Touki/Io/DirectoryMatchTypeOperations.cs" />
+    <Compile Remove="Touki/Io/ExclusionWins*.cs" />
+    <Compile Remove="Touki/Io/FileSystemMatchEnumerator*.cs" />
+    <Compile Remove="Touki/Io/FileSystemMatcher*.cs" />
+    <Compile Remove="Touki/Io/FileSystemMatchPredicate.cs" />
+    <Compile Remove="Touki/Io/FileSystemMatchRule.cs" />
+    <Compile Remove="Touki/Io/FileSystemPathEnumerator.cs" />
+    <Compile Remove="Touki/Io/GitIgnoreFileSystemMatcher*.cs" />
+    <Compile Remove="Touki/Io/GlobEnumera*.cs" />
+    <Compile Remove="Touki/Io/IFileSystemMatcher*.cs" />
+    <Compile Remove="Touki/Io/MatcherSessionReferenceComparer.cs" />
+    <Compile Remove="Touki/Io/MatchMSBuild*.cs" />
+    <Compile Remove="Touki/Io/MSBuild*.cs" />
+    <Compile Include="Touki/Io/MSBuildFileNamePattern.cs" />
+    <Compile Remove="Touki/Io/Ordered*.cs" />
+    <Compile Remove="Touki/Io/PathAware*.cs" />
+    <Compile Remove="Touki/Io/*PredicateFileSystemMatcher*.cs" />
+    <Compile Remove="Touki/Io/Globbing/GlobEnumeratorFileSystemMatcherSession.cs" />
+    <Compile Remove="Touki/Io/Globbing/GlobFileSystemMatcher.cs" />
+    <Compile Remove="Touki/Io/Globbing/GlobMatch.cs" />
+    <Compile Remove="Touki/Io/Globbing/GlobMatch.*.cs" />
+  </ItemGroup>
+
+  <!--
+    The Framework polyfills declare BCL types (BitOperations, Lock, ISpanFormattable, MemoryExtensions overloads, ...)
+    publicly so .NET Framework consumers can use them. The .NET Standard build also loads on .NET Core, where those
+    types already exist, so public copies would make consumer code ambiguous. Compile rewritten copies with top-level
+    "public" changed to "internal". Keep downlevel-only members on public Touki types internal, too, so consumers
+    cannot bind to members that are absent from modern assets. The #line directive preserves original source locations.
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == '$(DotNetStandardVersion)'">
+    <!-- Standard uses Monitor and does not expose the Win32 wait-handle overloads. -->
+    <_ToukiNetFrameworkSynchronization Include="Framework/Polyfills/System.Threading/Lock*.cs;
+                                               Framework/Polyfills/System.Threading/LowLevelSpinWaiter.cs;
+                                               Framework/Polyfills/System.Threading/ThreadBlockingInfo.cs;
+                                               Framework/Polyfills/System.Threading/WaitHandleExtensions.cs" />
+    <Compile Remove="@(_ToukiNetFrameworkSynchronization)" />
+    <Compile Remove="Framework/Polyfills/System.Globalization/InternalDateTimeFormatInfoExtensions.cs" />
+    <Compile Remove="Framework/Touki/EnumDataCache.cs" />
+    <Compile Remove="Framework/Touki/Globalization/NumberFormatInfoExtensions.cs" />
+    <_ToukiInternalPolyfill Include="Framework/Polyfills/**/*.cs"
+                           Exclude="@(_ToukiNetFrameworkSynchronization);
+                                    Framework/Polyfills/System.Globalization/InternalDateTimeFormatInfoExtensions.cs"
+                           VisibilityPattern="(?m)^()public\b" />
+    <!-- These members extend public Touki partial types, so only change the member visibility. -->
+    <_ToukiInternalPolyfill Include="Framework/Touki/Text/StringExtensions.cs;
+                                    Framework/Touki/Text/StringExtensions_DotNetFoundation.cs;
+                                    Framework/Touki/Io/TextWriterExtensions.cs;
+                                    Framework/Touki/Io/StreamExtensions.cs"
+                           VisibilityPattern="(?m)^( +)public\b" />
+    <_ToukiInternalPolyfill Include="Framework/Touki/NumberExtensions*.cs"
+                           VisibilityPattern="(?m)^()public\b" />
+    <Compile Remove="@(_ToukiInternalPolyfill)" />
+  </ItemGroup>
+
+  <Target Name="_ToukiInternalizePolyfills"
+          BeforeTargets="BeforeCompile"
+          DependsOnTargets="_ToukiWriteInternalPolyfills"
+          Condition="'$(TargetFramework)' == '$(DotNetStandardVersion)'">
+    <!--
+      Carry the ported-code analyzer relaxations over to the generated copies. The SDK collects EditorConfigFiles
+      from the evaluation-time Compile items, so the copy has to be added explicitly.
+    -->
+    <Copy SourceFiles="Framework/Polyfills/.editorconfig"
+          DestinationFolder="$(IntermediateOutputPath)InternalPolyfills/Framework/Polyfills"
+          SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Compile Include="@(_ToukiInternalPolyfill->'%(GeneratedPath)')" />
+      <FileWrites Include="@(_ToukiInternalPolyfill->'%(GeneratedPath)')" />
+      <FileWrites Include="$(IntermediateOutputPath)InternalPolyfills/Framework/Polyfills/.editorconfig" />
+      <EditorConfigFiles Include="$(IntermediateOutputPath)InternalPolyfills/Framework/Polyfills/.editorconfig" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ToukiComputeInternalPolyfillPaths">
+    <ItemGroup>
+      <_ToukiInternalPolyfill>
+        <GeneratedPath>$(IntermediateOutputPath)InternalPolyfills/%(RelativeDir)%(Filename)%(Extension)</GeneratedPath>
+      </_ToukiInternalPolyfill>
+    </ItemGroup>
+  </Target>
+
+  <!-- Write the transformed source directly. MSBuild item values normalize backslashes on Unix. -->
+  <UsingTask TaskName="ToukiWriteInternalPolyfill"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <VisibilityPattern ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string source = Regex.Replace(File.ReadAllText(Source), VisibilityPattern, "$1internal");
+        string output = "#line 1 \"" + Source + "\"" + Environment.NewLine + source;
+        if (!File.Exists(Destination) || File.ReadAllText(Destination) != output)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Destination));
+            File.WriteAllText(Destination, output);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_ToukiWriteInternalPolyfills"
+          DependsOnTargets="_ToukiComputeInternalPolyfillPaths"
+          Inputs="@(_ToukiInternalPolyfill);$(MSBuildProjectFullPath)"
+          Outputs="%(_ToukiInternalPolyfill.GeneratedPath)">
+    <ToukiWriteInternalPolyfill Source="%(_ToukiInternalPolyfill.FullPath)"
+                               Destination="%(_ToukiInternalPolyfill.GeneratedPath)"
+                               VisibilityPattern="%(_ToukiInternalPolyfill.VisibilityPattern)" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="System.Formats.Nrbf" />
@@ -91,7 +241,7 @@
   -->
   <PropertyGroup>
     <PackageId>KlutzyNinja.Touki</PackageId>
-    <Description>Provides useful functionality both for .NET and .NET Framework applications.</Description>
+    <Description>Provides useful functionality for .NET, .NET Framework, and .NET Standard 2.0 applications and libraries.</Description>
     <Authors>Jeremy W. Kuhne</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/JeremyKuhne/touki</PackageProjectUrl>
@@ -131,9 +281,10 @@
   -->
   <PropertyGroup>
     <PolySharpUsePublicAccessibilityForGeneratedTypes>true</PolySharpUsePublicAccessibilityForGeneratedTypes>
+    <PolySharpUsePublicAccessibilityForGeneratedTypes Condition="'$(TargetFramework)' == '$(DotNetStandardVersion)'">false</PolySharpUsePublicAccessibilityForGeneratedTypes>
     <PolySharpIncludeRuntimeSupportedAttributes>true</PolySharpIncludeRuntimeSupportedAttributes>
   </PropertyGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == '$(DotNetFrameworkVersion)'">
+  <ItemGroup Condition="'$(ToukiIsDownlevel)' == 'true'">
     <PackageReference Include="PolySharp">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -152,7 +303,7 @@
     <EmbeddedResource Update="Resources\SR.resx" Generator="Touki" />
     <EmbeddedResource Update="Framework\Resources\SRF.resx"
                       Generator="Touki"
-                      Condition="'$(TargetFramework)' == '$(DotNetFrameworkVersion)'" />
+                      Condition="'$(ToukiIsDownlevel)' == 'true'" />
 
     <None Include="..\touki.resources.generator\buildTransitive\KlutzyNinja.Touki.props"
           Pack="true"

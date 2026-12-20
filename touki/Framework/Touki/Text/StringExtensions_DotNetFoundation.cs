@@ -72,7 +72,7 @@ public static partial class StringExtensions
         /// <remarks>
         ///  This method searches for all newline sequences within the string and canonicalizes them to the
         ///  newline sequence provided by <paramref name="replacementText"/>. If <paramref name="replacementText"/>
-        ///  is <see cref="Empty"/>, all newline sequences within the string will be removed.
+        ///  is <see cref="string.Empty"/>, all newline sequences within the string will be removed.
         ///
         ///  It is not recommended that protocol parsers utilize this API. Protocol specifications often
         ///  mandate specific newline sequences. For example, HTTP/1.1 (RFC 8615) mandates that the request

@@ -18,6 +18,8 @@ public abstract partial class StringSegmentComparer
         {
 #if NET
             return string.GetHashCode(obj.AsSpan(), StringComparison.OrdinalIgnoreCase);
+#elif NETSTANDARD
+            return StringComparer.OrdinalIgnoreCase.GetHashCode(obj.ToString());
 #else
             // .NET Framework has no span-based ignore-case hash, and materializing an upper-cased string
             // would allocate. Fold each character with the same simple invariant uppercasing that

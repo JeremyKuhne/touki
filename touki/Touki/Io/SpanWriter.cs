@@ -153,7 +153,7 @@ public ref struct SpanWriter<T>(Span<T> span) where T : unmanaged
     private static void UncheckedSlice(ref Span<T> span, int start, int length)
     {
         Debug.Assert((uint)start <= (uint)span.Length && (uint)length <= (uint)(span.Length - start));
-#if NETFRAMEWORK
+#if !NET
         span = span.Slice(start, length);
 #else
         span = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(span), (nint)(uint)start), length);

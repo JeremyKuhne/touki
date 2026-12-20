@@ -27,7 +27,7 @@ public static class Debugging
         [DoesNotReturnIf(parameterValue: false)] bool condition,
         [InterpolatedStringHandlerArgument(nameof(condition))] ref Debug.AssertInterpolatedStringHandler message) =>
             Debug.Assert(condition, ref message);
-#else
+#elif NETFRAMEWORK
     /// <inheritdoc cref="Debug.Assert(bool,string?)"/>
     [Conditional("DEBUG")]
     public static void Assert(
@@ -54,7 +54,7 @@ public static class Debugging
         [InterpolatedStringHandlerArgument(nameof(condition))] ref Debug.AssertInterpolatedStringHandler message,
         [InterpolatedStringHandlerArgument(nameof(condition))] ref Debug.AssertInterpolatedStringHandler detailMessage) =>
             Debug.Assert(condition, ref message, ref detailMessage);
-#else
+#elif NETFRAMEWORK
     /// <inheritdoc cref="Debug.Assert(bool,string?,string?)"/>
     [Conditional("DEBUG")]
     public static void Assert(

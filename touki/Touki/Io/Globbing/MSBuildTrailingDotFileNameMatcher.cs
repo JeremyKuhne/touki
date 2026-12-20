@@ -131,8 +131,10 @@ internal static class MSBuildTrailingDotFileNameMatcher
     {
 #if NETFRAMEWORK
         return true;
-#else
+#elif NET
         return OperatingSystem.IsWindows();
+#else
+        return RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 #endif
     }
 
