@@ -195,7 +195,6 @@ public abstract partial class RefCountedCache<TValue, TCacheEntryData, TKey> : D
             // Collect all entries with a ref count of zero.
 
             var enumerator = _list.GetEnumerator();
-            int removed = 0;
 
             while (enumerator.MoveNext())
             {
@@ -204,12 +203,8 @@ public abstract partial class RefCountedCache<TValue, TCacheEntryData, TKey> : D
                 {
                     enumerator.RemoveCurrent();
                     node.Value.Dispose();
-                    removed++;
                 }
             }
-
-            // All of the list is in use? Are we leaking ref counts?
-            Debug.Assert(removed != 0 || _softLimit < 20);
         }
     }
 

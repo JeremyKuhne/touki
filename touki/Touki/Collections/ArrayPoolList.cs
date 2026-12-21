@@ -11,6 +11,12 @@ namespace Touki.Collections;
 ///  <para>
 ///   Disposing will return the internal array to the shared array pool, allowing it to be reused.
 ///  </para>
+///  <para>
+///   Instances are not thread safe. Do not access the same instance concurrently from multiple threads or
+///   overlapping async operations, including reads, enumeration, and disposal. Use one owner at a time or
+///   synchronize access externally for the full lifetime of any borrowed span or enumerator. Growth and
+///   disposal can return the backing array to the pool while another operation is still using it.
+///  </para>
 /// </remarks>
 public sealed class ArrayPoolList<T> : ArrayBackedList<T> where T : notnull
 {

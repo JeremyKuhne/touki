@@ -15,7 +15,9 @@ public abstract class ContiguousList<T> : ListBase<T> where T : notnull
     /// <remarks>
     ///  <para>
     ///   Never modify the list after taking the span. This can lead to undefined behavior, including modifying memory
-    ///   in use by other parts of the program (as the list may reallocate its backing storage.)
+    ///   in use by other parts of the program (as the list may reallocate its backing storage.) Disposing the list also
+    ///   invalidates the span, as pooled storage is returned for reuse. Never store or return the span beyond these
+    ///   operations.
     ///  </para>
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -28,7 +30,9 @@ public abstract class ContiguousList<T> : ListBase<T> where T : notnull
     /// <remarks>
     ///  <para>
     ///   Never modify the list after taking the span. This can lead to undefined behavior, including reading memory
-    ///   in use by other parts of the program (as the list may reallocate its backing storage.)
+    ///   in use by other parts of the program (as the list may reallocate its backing storage.) Disposing the list also
+    ///   invalidates the span, as pooled storage is returned for reuse. Never store or return the span beyond these
+    ///   operations.
     ///  </para>
     /// </remarks>
     public abstract ReadOnlySpan<T> Values { get; }

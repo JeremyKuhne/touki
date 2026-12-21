@@ -24,8 +24,8 @@ live on .NET 10 and .NET Framework 4.7.2.
     minimal singly linked list with inexpensive front and back insertion.
 * [`SequenceSet<T>`](../touki/Touki/Collections/SequenceSet.cs) interns unmanaged
     value sequences into one pooled arena. See [sequence-set.md](sequence-set.md).
-* [`Cache<T>`](../touki/Touki/Collections/Cache.cs) is a fixed-size, thread-safe
-    object pool with a per-thread fast slot.
+* [`Cache<T>`](../touki/Touki/Collections/Cache.cs) is a fixed-size object pool
+    with a per-thread fast slot and concurrent acquire/release.
 * [`RefCountedCache<TValue, TCacheEntryData, TKey>`](../touki/Touki/Collections/RefCountedCache.cs)
     hands out scoped, ref-counted access to expensive or constrained resources.
 * [`EmptyList<T>`](../touki/Touki/Collections/EmptyList.cs) is a singleton empty
@@ -39,6 +39,11 @@ path. Pooled lists such as `ArrayPoolList<T>` (and
 `TList`) return rented buffers to `ArrayPool<T>.Shared` on `Dispose`;
 non-pooled lists such as `ArrayList<T>` simply drop their references and
 let the GC reclaim the backing array.
+
+Pooled lists and `SequenceSet<T>` are not thread safe. Do not use the same
+instance concurrently from multiple threads or overlapping async operations.
+This includes reads, enumeration, and disposal. Do not retain a borrowed span
+across mutation or disposal; the backing array can be returned to the pool.
 
 ## `ArrayPoolList<T>`
 
@@ -121,10 +126,11 @@ empty.
 
 When every cache slot is occupied, `Release` disposes the displaced item if it
 implements `IDisposable`. Disposing the cache disposes items in its array-backed
-slots and the calling thread's fast slot, then rejects subsequent releases. Fast
-slots populated on other threads are thread-local and cannot be drained by that
-call. The fast slot is static for each closed `Cache<T>` type, so cache instances
-on the same thread share it rather than having per-instance isolation.
+slots and the calling thread's fast slot, continuing after a disposal throws
+and rethrowing the first failure after cleanup. Coordinate disposal with all
+acquires and releases; subsequent releases are rejected. Fast slots populated
+on other threads cannot be drained by that call. The fast slot is static for
+each closed `Cache<T>` type, so instances on the same thread share it.
 
 ## `RefCountedCache<TValue, TCacheEntryData, TKey>`
 

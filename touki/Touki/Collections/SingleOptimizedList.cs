@@ -14,6 +14,12 @@ namespace Touki.Collections;
 ///  <para>
 ///   Make sure to dispose this class when you are done with it to avoid leaking the backing list.
 ///  </para>
+///  <para>
+///   Instances are not thread safe, even when they hold only one item. Do not use the same instance
+///   concurrently from multiple threads or overlapping async operations, including reads, enumeration,
+///   and disposal. Use one owner at a time or synchronize access externally for the full lifetime of any
+///   borrowed span or enumerator. If the backing list pools arrays, a race can access a returned array.
+///  </para>
 /// </remarks>
 public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
     where TItem : notnull
@@ -75,14 +81,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
     }
 
     /// <inheritdoc/>
-    public override int Count
-    {
-        get
-        {
-            int count = _backingList?.Count ?? 0;
-            return count == 0 && _hasItem ? 1 : count;
-        }
-    }
+    public override int Count => _backingList?.Count ?? (_hasItem ? 1 : 0);
 
     /// <inheritdoc/>
     public override void Add(TItem item)
@@ -99,6 +98,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
         if (_backingList is null)
         {
             // If we have one item and no backing list, create a new backing list
+            ObjectDisposedException.ThrowIf(Disposed, this);
             _backingList = [];
             _backingList.Add(_item);
             _item = default;
@@ -203,6 +203,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
         }
 
         Debug.Assert(index is 0 or 1);
+        ObjectDisposedException.ThrowIf(Disposed, this);
         _backingList = [];
         if (index == 0)
         {
@@ -227,6 +228,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
         {
             Debug.Assert(list.Count != 0);
             list.RemoveAt(index);
+            _hasItem = list.Count != 0;
             return;
         }
 
@@ -239,7 +241,11 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
     {
         if (disposing)
         {
-            _backingList?.Dispose();
+            TList? backingList = _backingList;
+            _backingList = null;
+            _hasItem = false;
+            _item = default;
+            backingList?.Dispose();
         }
     }
 
@@ -258,6 +264,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
 #if NET
                 return MemoryMarshal.CreateReadOnlySpan(ref _item, 1);
 #else
+                ObjectDisposedException.ThrowIf(Disposed, this);
                 _backingList = [];
                 _backingList.Add(_item);
                 _item = default;
@@ -283,6 +290,7 @@ public sealed class SingleOptimizedList<TItem, TList> : ContiguousList<TItem>
 #if NET
                 return MemoryMarshal.CreateSpan(ref _item, 1);
 #else
+                ObjectDisposedException.ThrowIf(Disposed, this);
                 _backingList = [];
                 _backingList.Add(_item);
                 _item = default;

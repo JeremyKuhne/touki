@@ -344,6 +344,19 @@ public class ArrayPoolListTests
     }
 
     [TestMethod]
+    public void Add_AfterDispose_ThrowsObjectDisposedException()
+    {
+        ArrayPoolList<int> list = [1, 2];
+        list.Dispose();
+
+        Action act = () => list.Add(3);
+        act.Should().Throw<ObjectDisposedException>();
+
+        int[] array = list.TestAccessor.Dynamic._items;
+        array.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void Enumerator_Reset_StartsFromBeginning()
     {
         using ArrayPoolList<int> list = [1, 2];

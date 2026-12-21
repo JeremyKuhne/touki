@@ -80,19 +80,18 @@ else
 }
 ```
 
-The `T : unmanaged` constraint lets the arena be pooled without clearing and
-hashed over its raw bytes; the `IEquatable<T>` constraint backs the exact
-`SequenceEqual` comparison that resolves hash collisions.
+The `T : unmanaged` constraint lets the arena be pooled without clearing.
+`IEquatable<T>` provides the exact `SequenceEqual` comparison that resolves
+hash collisions. Equal values must have equal hash codes.
 
 ### Interfaces
 
 The natural element type is `ReadOnlySpan<T>`, which cannot be a generic type
 argument, so `SequenceSet<T>` deliberately does **not** implement
-`ICollection<T>` or `IEnumerable<T>`. It derives from `DisposableBase` (so the
-pooled buffers are returned exactly once, even under a racing or double
-`Dispose` - returning a rented array to `ArrayPool<T>` twice is corrupting) and
-exposes an allocation-free `ref struct` `Enumerator` so it can be used in a
-`foreach` that yields each interned sequence as a span:
+`ICollection<T>` or `IEnumerable<T>`. It derives from `DisposableBase`, so
+repeated or concurrent calls to `Dispose` do not return the same buffers
+twice. An allocation-free `ref struct` `Enumerator` lets `foreach` yield each
+interned sequence as a span:
 
 ```csharp
 foreach (ReadOnlySpan<int> sequence in visited)
@@ -100,6 +99,11 @@ foreach (ReadOnlySpan<int> sequence in visited)
     // ...
 }
 ```
+
+The set is not thread safe. Do not share an instance between concurrent
+threads or overlapping async operations, even for lookups or enumeration.
+Coordinate disposal with all other use. Do not hold a borrowed span across
+mutation or disposal, which can return its backing buffer to the pool.
 
 ## How it works
 
@@ -113,9 +117,10 @@ first `Add` (an unused set never rents anything):
 - **Buckets** (`int[]`, power-of-two length): an open hash index mapping
   `hash & mask` to the head of a separately-chained entry list.
 
-`Add` hashes the candidate (FNV-1a over the raw bytes), walks the bucket chain
-comparing cached hash codes and then `SequenceEqual` against the arena slice,
-and on a miss appends the elements to the arena and links a new entry. The
+`Add` hashes the candidate using the raw bytes for integer types and `char`,
+and using element hash codes for other types. It walks the bucket chain,
+comparing cached hash codes and then using `SequenceEqual` against the arena
+slice. On a miss it appends the elements to the arena and links a new entry. The
 handle returned is simply the entry index, which is stable until `Clear` or
 `Dispose`. The bucket table doubles and rehashes (using the cached hash codes,
 so the arena is never reread) when the entry count exceeds the bucket count,

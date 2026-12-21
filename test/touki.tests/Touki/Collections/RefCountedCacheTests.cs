@@ -392,6 +392,21 @@ public class RefCountedCacheTests
     }
 
     [TestMethod]
+    public void Cache_DefaultSoftLimit_AllEntriesReferenced_AllowsGrowth()
+    {
+        using TestCache cache = new();
+
+        for (int i = 0; i < 20; i++)
+        {
+            cache.GetEntry($"test{i}").AddRef();
+        }
+
+        cache.Count.Should().Be(20);
+        _ = cache.GetEntry("additional");
+        cache.Count.Should().Be(21);
+    }
+
+    [TestMethod]
     public void Cache_HardLimitReached_DoesNotAddToCache()
     {
         using TestCache cache = new(softLimit: 2, hardLimit: 3);

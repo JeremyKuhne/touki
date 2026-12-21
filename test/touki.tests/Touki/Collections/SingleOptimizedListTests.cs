@@ -188,6 +188,20 @@ public class SingleOptimizedListTests
     }
 
     [TestMethod]
+    public void Dispose_ResetsStateAndRejectsNewBackingList()
+    {
+        SingleOptimizedList<int, ArrayPoolList<int>> list = [0, 2];
+        list.Dispose();
+
+        list.Count.Should().Be(0);
+        list.IndexOf(0).Should().Be(-1);
+
+        list.Add(5);
+        Action act = () => list.Add(6);
+        act.Should().Throw<ObjectDisposedException>();
+    }
+
+    [TestMethod]
     public void Enumeration_EmptyList_NoItems()
     {
         using SingleOptimizedList<int, ArrayPoolList<int>> list = [];
@@ -487,6 +501,35 @@ public class SingleOptimizedListTests
         accessor.HasItem.Should().BeTrue();
         accessor.BackingList.Should().NotBeNull();
         accessor.BackingList.Count.Should().Be(1);
+    }
+
+    [TestMethod]
+    public void RemoveAt_LastBackedItem_EmptiesList()
+    {
+        using SingleOptimizedList<int, ArrayPoolList<int>> list = [1, 2];
+
+        list.RemoveAt(0);
+        list.RemoveAt(0);
+
+        list.Count.Should().Be(0);
+        list.Should().BeEmpty();
+        list.Contains(0).Should().BeFalse();
+
+        list.Insert(0, 3);
+
+        list.Should().Equal(3);
+    }
+
+    [TestMethod]
+    public void RemoveAt_OnlyItemAfterSpanAccess_EmptiesList()
+    {
+        using SingleOptimizedList<int, ArrayPoolList<int>> list = [42];
+        list.Values.Length.Should().Be(1);
+
+        list.RemoveAt(0);
+
+        list.Count.Should().Be(0);
+        list.Should().BeEmpty();
     }
 
     [TestMethod]
