@@ -16,9 +16,20 @@ public class ArrayBackedListTests
 
         public TestArrayBackedList(T[] backingArray) : base(backingArray) { }
 
-        protected override T[] GetNewArray(int miminumCapacity) => new T[miminumCapacity];
+        public Action? OnGetNewArray { get; set; }
 
-        protected override void ReturnArray(T[] array) { /* No-op for testing */ }
+        public T[]? LastNewArray { get; private set; }
+
+        public List<T[]> ReturnedArrays { get; } = [];
+
+        protected override T[] GetNewArray(int miminumCapacity)
+        {
+            LastNewArray = new T[miminumCapacity];
+            OnGetNewArray?.Invoke();
+            return LastNewArray;
+        }
+
+        protected override void ReturnArray(T[] array) => ReturnedArrays.Add(array);
     }
 
     [TestMethod]
@@ -244,6 +255,71 @@ public class ArrayBackedListTests
 
         list.Count.Should().Be(0);
         list.Empty.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void Dispose_WhileEnumerating_ThrowsInvalidOperationException()
+    {
+        TestArrayBackedList<int> list = new() { 1, 2 };
+        list.ReturnedArrays.Clear();
+
+        foreach (int item in list)
+        {
+            Action dispose = list.Dispose;
+            dispose.Should().Throw<InvalidOperationException>();
+            break;
+        }
+
+        list.ReturnedArrays.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Add_GrowthWhileEnumerating_ThrowsInvalidOperationException()
+    {
+        using TestArrayBackedList<int> list = new() { 1 };
+        while (list.Count < list.EnsureCapacity(1))
+        {
+            list.Add(list.Count + 1);
+        }
+
+        list.ReturnedArrays.Clear();
+
+        foreach (int item in list)
+        {
+            Action add = () => list.Add(99);
+            add.Should().Throw<InvalidOperationException>();
+            break;
+        }
+
+        list.ReturnedArrays.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void EnsureCapacity_DisposedDuringGrowth_ReturnsEachArrayOnceAndThrows()
+    {
+        TestArrayBackedList<int> list = new() { 1 };
+        int[]? original = list.LastNewArray;
+        original.Should().NotBeNull();
+        list.OnGetNewArray = list.Dispose;
+
+        Action grow = () => list.EnsureCapacity(original.Length + 1);
+
+        grow.Should().Throw<InvalidOperationException>();
+        list.ReturnedArrays.Should().HaveCount(2);
+        list.ReturnedArrays.Should().ContainSingle(array => ReferenceEquals(array, original));
+        list.ReturnedArrays.Should().ContainSingle(array => ReferenceEquals(array, list.LastNewArray));
+    }
+
+    [TestMethod]
+    public void EnsureCapacity_DisposedDuringGrowthOfEmptyList_ReturnsNewArrayAndThrowsObjectDisposedException()
+    {
+        TestArrayBackedList<int> list = new();
+        list.OnGetNewArray = list.Dispose;
+
+        Action grow = () => list.EnsureCapacity(4);
+
+        grow.Should().Throw<ObjectDisposedException>();
+        list.ReturnedArrays.Should().ContainSingle().Which.Should().BeSameAs(list.LastNewArray);
     }
 
     [TestMethod]

@@ -264,6 +264,30 @@ public class CacheTests
     }
 
     [TestMethod]
+    public void Dispose_OnlySharedItemThrows_PreservesSharedException()
+    {
+        Cache<ThrowingDisposableTestItem> cache = new(cacheSpace: 1);
+        ArgumentException sharedException = new("shared");
+        ThrowingDisposableTestItem localItem = new();
+        ThrowingDisposableTestItem sharedItem = new() { DisposeException = sharedException };
+        cache.Release(localItem);
+        cache.Release(sharedItem);
+
+        try
+        {
+            Action dispose = cache.Dispose;
+
+            dispose.Should().Throw<ArgumentException>().Which.Should().BeSameAs(sharedException);
+            localItem.DisposeCount.Should().Be(1);
+            sharedItem.DisposeCount.Should().Be(1);
+        }
+        finally
+        {
+            cache.Dispose();
+        }
+    }
+
+    [TestMethod]
     public void Dispose_SafeToCallMultipleTimes()
     {
         Cache<TestItem> cache = new(5);

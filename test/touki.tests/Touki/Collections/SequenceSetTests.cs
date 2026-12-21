@@ -290,6 +290,17 @@ public class SequenceSetTests
     }
 
     [TestMethod]
+    public void Clear_BeforeFirstAdd_LeavesSetUsable()
+    {
+        using SequenceSet<int> set = new();
+
+        set.Clear();
+
+        set.Count.Should().Be(0);
+        set.Add([1, 2]).Should().BeTrue();
+    }
+
+    [TestMethod]
     public void Clear_AfterDispose_ThrowsObjectDisposedException()
     {
         SequenceSet<int> set = new();
