@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // See LICENSE file in the project root for full license information
 
+using System.Threading;
+
 namespace Touki.Collections;
 
 /// <summary>
@@ -12,8 +14,7 @@ namespace Touki.Collections;
 /// </summary>
 /// <typeparam name="T">
 ///  The element type. Must be <see langword="unmanaged"/> so the backing arena can be pooled without
-///  clearing and hashed over its raw bytes, and <see cref="IEquatable{T}"/> so stored sequences can be
-///  compared exactly.
+///  clearing, and implement <see cref="IEquatable{T}"/>. Equal elements must have equal hash codes.
 /// </typeparam>
 /// <remarks>
 ///  <para>
@@ -35,12 +36,10 @@ namespace Touki.Collections;
 ///  </para>
 ///  <para>
 ///   <b>Allocation.</b> Backing storage is rented lazily from <see cref="ArrayPool{T}"/> on the first
-///   <see cref="Add(ReadOnlySpan{T})"/>; an unused set never rents. All rented buffers are returned by
-///   <see cref="DisposableBase.Dispose()"/>. Because <typeparamref name="T"/> is <see langword="unmanaged"/>
-///   the arena is returned without clearing. Disposal derives from <see cref="DisposableBase"/> so the pooled
-///   arrays are returned exactly once even under a racing or double <see cref="DisposableBase.Dispose()"/>;
-///   returning a rented array to <see cref="ArrayPool{T}"/> twice is corrupting, so the single-return guarantee
-///   matters.
+///   <see cref="Add(ReadOnlySpan{T})"/>; an unused set never rents. If a rental fails during initialization,
+///   any arrays already rented are left for garbage collection. <see cref="DisposableBase.Dispose()"/> returns
+///   the set's backing buffers to the pool only once, even if called repeatedly or concurrently. Because
+///   <typeparamref name="T"/> is <see langword="unmanaged"/>, the arena is returned without clearing.
 ///  </para>
 ///  <para>
 ///   <b>Interfaces.</b> The natural element type is <see cref="ReadOnlySpan{T}"/>, which cannot appear as a
@@ -50,8 +49,11 @@ namespace Touki.Collections;
 ///   <c>foreach</c> that yields each interned sequence as a <see cref="ReadOnlySpan{T}"/>.
 ///  </para>
 ///  <para>
-///   <b>Thread safety.</b> Instances are not thread safe. Concurrent <see cref="Add(ReadOnlySpan{T})"/> calls
-///   require external synchronization.
+///   <b>Thread safety.</b> Do not use an instance concurrently from multiple threads or overlapping async
+///   operations, including reads, enumeration, and disposal. Use one owner at a time or synchronize access
+///   externally for the full lifetime of any borrowed span or enumerator. Never use a span after an operation
+///   that invalidates it. The set does not synchronize ordinary reads and inserts; racing with growth or
+///   disposal can access an array that has already been returned to the pool.
 ///  </para>
 ///  <para>
 ///   <b>Prior art.</b> The design mirrors internal collections in the .NET ecosystem that intern
@@ -65,10 +67,16 @@ namespace Touki.Collections;
 public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged, IEquatable<T>
 {
     private const int DefaultMinimumCapacity = 16;
+    private const int MaximumMinimumCapacity = int.MaxValue / 4;
     private const uint FnvOffsetBasis = 2166136261;
     private const uint FnvPrime = 16777619;
 
     private readonly int _minimumCapacity;
+
+    private const int WriterIdle = 0;
+    private const int WriterActive = 1;
+    private const int WriterDisposed = 2;
+    private int _writerState;
 
     // Element arena. All interned sequences are stored back to back here.
     [AllowNull]
@@ -83,7 +91,6 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
     // One-based entry indices; index is hash & _bucketMask.
     [AllowNull]
     private int[] _buckets;
-    private int _bucketCount;
     private int _bucketMask;
 
     /// <summary>
@@ -100,9 +107,13 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
     ///  The number of sequences the set should be able to hold before its first internal growth. Backing
     ///  arrays are still rented lazily on the first <see cref="Add(ReadOnlySpan{T})"/>.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///  <paramref name="minimumCapacity"/> is negative or exceeds the supported capacity.
+    /// </exception>
     public SequenceSet(int minimumCapacity)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(minimumCapacity);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minimumCapacity, MaximumMinimumCapacity);
         _minimumCapacity = Math.Max(minimumCapacity, 1);
     }
 
@@ -218,15 +229,29 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
     /// <summary>
     ///  Removes all interned sequences while retaining the rented backing storage for reuse.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The set has been disposed.</exception>
     public void Clear()
     {
-        if (_buckets is not null)
+        if (_buckets is null && !Disposed)
         {
-            Array.Clear(_buckets, 0, _bucketCount);
+            return;
         }
 
-        _count = 0;
-        _arenaUsed = 0;
+        EnterWriter();
+        try
+        {
+            if (_buckets is not null)
+            {
+                Array.Clear(_buckets, 0, _bucketMask + 1);
+            }
+
+            _count = 0;
+            _arenaUsed = 0;
+        }
+        finally
+        {
+            ExitWriter();
+        }
     }
 
     private int AddNew(ReadOnlySpan<T> sequence, int hash)
@@ -237,12 +262,14 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
         }
 
         int length = sequence.Length;
-        if (_arenaUsed + length > _arena.Length)
+        if (length > _arena.Length - _arenaUsed)
         {
-            GrowArena(length);
+            GrowArenaAndCopy(sequence);
         }
-
-        sequence.CopyTo(_arena.AsSpan(_arenaUsed, length));
+        else
+        {
+            sequence.CopyTo(_arena.AsSpan(_arenaUsed, length));
+        }
 
         int index = _count;
         ref Entry entry = ref _entries[index];
@@ -257,7 +284,7 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
         _arenaUsed += length;
         _count = index + 1;
 
-        if (_count > _bucketCount)
+        if (index > _bucketMask)
         {
             GrowBuckets();
         }
@@ -267,62 +294,150 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
 
     private void Initialize()
     {
-        _bucketCount = NextPowerOfTwo(_minimumCapacity);
-        _bucketMask = _bucketCount - 1;
-        _buckets = ArrayPool<int>.Shared.Rent(_bucketCount);
-        Array.Clear(_buckets, 0, _bucketCount);
-        _entries = ArrayPool<Entry>.Shared.Rent(_minimumCapacity);
-        _arena = ArrayPool<T>.Shared.Rent(checked(_minimumCapacity * 4));
-        _count = 0;
-        _arenaUsed = 0;
+        EnterWriter();
+        try
+        {
+            if (_buckets is not null)
+            {
+                return;
+            }
+
+            int bucketCount = NextPowerOfTwo(_minimumCapacity);
+            int[] buckets = ArrayPool<int>.Shared.Rent(bucketCount);
+            Entry[] entries = ArrayPool<Entry>.Shared.Rent(_minimumCapacity);
+            T[] arena = ArrayPool<T>.Shared.Rent(checked(_minimumCapacity * 4));
+            Array.Clear(buckets, 0, bucketCount);
+
+            _bucketMask = bucketCount - 1;
+            _entries = entries;
+            _arena = arena;
+            _count = 0;
+            _arenaUsed = 0;
+            _buckets = buckets;
+        }
+        finally
+        {
+            ExitWriter();
+        }
+    }
+
+    // Serialize the slow paths that replace, clear, or return storage. Ordinary adds and lookups do not
+    // take this guard, so it only reduces the risk from misuse; callers must still prevent concurrent access.
+    private void EnterWriter()
+    {
+        int state = Interlocked.CompareExchange(ref _writerState, WriterActive, WriterIdle);
+        if (state != WriterIdle)
+        {
+            ThrowWriterUnavailable(state);
+        }
+    }
+
+    private void ExitWriter() => Volatile.Write(ref _writerState, WriterIdle);
+
+    private void ThrowWriterUnavailable(int state)
+    {
+        ObjectDisposedException.ThrowIf(state == WriterDisposed, this);
+        throw new InvalidOperationException("The set was modified concurrently.");
     }
 
     private void GrowEntries()
     {
-        Entry[] grown = ArrayPool<Entry>.Shared.Rent(_entries.Length * 2);
-        Array.Copy(_entries, grown, _count);
-        ArrayPool<Entry>.Shared.Return(_entries);
-        _entries = grown;
+        EnterWriter();
+        try
+        {
+            Entry[] current = _entries;
+            Entry[] grown = ArrayPool<Entry>.Shared.Rent(current.Length * 2);
+            Array.Copy(current, grown, _count);
+            _entries = grown;
+            ArrayPool<Entry>.Shared.Return(current);
+        }
+        finally
+        {
+            ExitWriter();
+        }
     }
 
-    private void GrowArena(int additional)
+    private void GrowArenaAndCopy(ReadOnlySpan<T> sequence)
     {
-        int required = checked(_arenaUsed + additional);
-        int newSize = Math.Max(_arena.Length * 2, required);
-        T[] grown = ArrayPool<T>.Shared.Rent(newSize);
-        Array.Copy(_arena, grown, _arenaUsed);
-        ArrayPool<T>.Shared.Return(_arena);
-        _arena = grown;
+        EnterWriter();
+        try
+        {
+            T[] current = _arena;
+            int required = checked(_arenaUsed + sequence.Length);
+            int newSize = Math.Max(current.Length * 2, required);
+            T[] grown = ArrayPool<T>.Shared.Rent(newSize);
+            Array.Copy(current, grown, _arenaUsed);
+
+            // The sequence may be a view into the old arena.
+            sequence.CopyTo(grown.AsSpan(_arenaUsed, sequence.Length));
+            _arena = grown;
+            ArrayPool<T>.Shared.Return(current);
+        }
+        finally
+        {
+            ExitWriter();
+        }
     }
 
     private void GrowBuckets()
     {
-        int newCount = _bucketCount * 2;
-        int[] grown = ArrayPool<int>.Shared.Rent(newCount);
-        Array.Clear(grown, 0, newCount);
-
-        int mask = newCount - 1;
-        for (int i = 0; i < _count; i++)
+        EnterWriter();
+        try
         {
-            int bucket = _entries[i].HashCode & mask;
-            _entries[i].Next = grown[bucket];
-            grown[bucket] = i + 1;
-        }
+            int newCount = (_bucketMask + 1) * 2;
+            int[] current = _buckets;
+            int[] grown = ArrayPool<int>.Shared.Rent(newCount);
+            Array.Clear(grown, 0, newCount);
 
-        ArrayPool<int>.Shared.Return(_buckets);
-        _buckets = grown;
-        _bucketCount = newCount;
-        _bucketMask = mask;
+            int mask = newCount - 1;
+            for (int i = 0; i < _count; i++)
+            {
+                int bucket = _entries[i].HashCode & mask;
+                _entries[i].Next = grown[bucket];
+                grown[bucket] = i + 1;
+            }
+
+            _bucketMask = mask;
+            _buckets = grown;
+            ArrayPool<int>.Shared.Return(current);
+        }
+        finally
+        {
+            ExitWriter();
+        }
     }
 
     private static int Hash(ReadOnlySpan<T> sequence)
     {
-        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(sequence);
         uint hash = FnvOffsetBasis;
-        ref byte start = ref MemoryMarshal.GetReference(bytes);
-        for (int i = 0; i < bytes.Length; i++)
+
+        // These types have identical byte representations for equal values.
+        if (typeof(T) == typeof(byte)
+            || typeof(T) == typeof(sbyte)
+            || typeof(T) == typeof(short)
+            || typeof(T) == typeof(ushort)
+            || typeof(T) == typeof(int)
+            || typeof(T) == typeof(uint)
+            || typeof(T) == typeof(long)
+            || typeof(T) == typeof(ulong)
+            || typeof(T) == typeof(nint)
+            || typeof(T) == typeof(nuint)
+            || typeof(T) == typeof(char))
         {
-            hash = (hash ^ Unsafe.Add(ref start, i)) * FnvPrime;
+            ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(sequence);
+            ref byte start = ref MemoryMarshal.GetReference(bytes);
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                hash = (hash ^ Unsafe.Add(ref start, i)) * FnvPrime;
+            }
+        }
+        else
+        {
+            EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+            foreach (T item in sequence)
+            {
+                hash = (hash ^ (uint)comparer.GetHashCode(item)) * FnvPrime;
+            }
         }
 
         return (int)hash;
@@ -351,6 +466,13 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
+        // Wait for an in-flight writer to finish; afterwards no writer can enter, so returning is exclusive.
+        SpinWait spinner = default;
+        while (Interlocked.CompareExchange(ref _writerState, WriterDisposed, WriterIdle) != WriterIdle)
+        {
+            spinner.SpinOnce();
+        }
+
         if (_arena is not null)
         {
             ArrayPool<T>.Shared.Return(_arena);
@@ -371,7 +493,6 @@ public sealed partial class SequenceSet<T> : DisposableBase where T : unmanaged,
 
         _count = 0;
         _arenaUsed = 0;
-        _bucketCount = 0;
         _bucketMask = 0;
     }
 }

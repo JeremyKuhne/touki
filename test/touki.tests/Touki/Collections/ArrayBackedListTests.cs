@@ -209,6 +209,29 @@ public class ArrayBackedListTests
     }
 
     [TestMethod]
+    public void CopyTo_RangeExceedsCount_ThrowsWithoutCopying()
+    {
+        using TestArrayBackedList<int> list = new(new int[4]) { 1, 2 };
+        int[] destination = [9, 9];
+
+        Action copy = () => list.CopyTo(index: 1, destination, arrayIndex: 0, count: 2);
+
+        copy.Should().Throw<ArgumentException>();
+        destination.Should().Equal(9, 9);
+    }
+
+    [TestMethod]
+    public void CopyTo_EmptyRangeAtCount_LeavesDestinationUnchanged()
+    {
+        using TestArrayBackedList<int> list = new(new int[4]) { 1, 2 };
+        int[] destination = [9];
+
+        list.CopyTo(index: list.Count, destination, arrayIndex: destination.Length, count: 0);
+
+        destination.Should().Equal(9);
+    }
+
+    [TestMethod]
     public void Dispose_ClearsArrayAndCount()
     {
         TestArrayBackedList<int> list = new()

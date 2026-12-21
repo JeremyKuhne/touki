@@ -24,6 +24,26 @@ public class CacheTests
         public void Dispose() => IsDisposed = true;
     }
 
+    private sealed class ThrowingDisposableTestItem : IDisposable
+    {
+        public Exception? DisposeException { get; set; }
+        public int DisposeCount { get; private set; }
+
+        public ThrowingDisposableTestItem()
+        {
+        }
+
+        public void Dispose()
+        {
+            DisposeCount++;
+            Exception? exception = DisposeException;
+            if (exception is not null)
+            {
+                throw exception;
+            }
+        }
+    }
+
     [TestMethod]
     public void Constructor_ZeroSize_DefaultsToProcessorCountMultiplied()
     {
@@ -215,6 +235,31 @@ public class CacheTests
         foreach (DisposableTestItem item in items)
         {
             item.IsDisposed.Should().BeTrue();
+        }
+    }
+
+    [TestMethod]
+    public void Dispose_ItemThrows_DisposesAllCachedItemsAndPreservesException()
+    {
+        Cache<ThrowingDisposableTestItem> cache = new(cacheSpace: 1);
+        InvalidOperationException firstException = new("first");
+        ArgumentException secondException = new("second");
+        ThrowingDisposableTestItem localItem = new() { DisposeException = firstException };
+        ThrowingDisposableTestItem sharedItem = new() { DisposeException = secondException };
+        cache.Release(localItem);
+        cache.Release(sharedItem);
+
+        try
+        {
+            Action dispose = cache.Dispose;
+
+            dispose.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(firstException);
+            localItem.DisposeCount.Should().Be(1);
+            sharedItem.DisposeCount.Should().Be(1);
+        }
+        finally
+        {
+            cache.Dispose();
         }
     }
 

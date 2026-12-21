@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // See LICENSE file in the project root for full license information
 
+using System.Threading;
+
 namespace Touki.Collections;
 
 /// <summary>
@@ -159,9 +161,20 @@ public abstract class ArrayBackedList<T> : ContiguousList<T> where T : notnull
             : Grow(capacity);
     }
 
+    // Growth and disposal hand off the backing array with atomic swaps so that only the thread that removes an
+    // array from the field returns it. Concurrent misuse can then fail, but cannot return an array twice. The
+    // per-item paths are unaffected.
     private int Grow(int capacity)
     {
-        int newCapacity = checked(_items.Length * 2);
+        ObjectDisposedException.ThrowIf(Disposed, this);
+
+        T[] current = _items;
+        if (current.Length > 0 && Enumerating)
+        {
+            InvalidOperationException.Throw("Cannot return array while enumerating.");
+        }
+
+        int newCapacity = checked(current.Length * 2);
         if (newCapacity < capacity)
         {
             newCapacity = capacity;
@@ -171,16 +184,37 @@ public abstract class ArrayBackedList<T> : ContiguousList<T> where T : notnull
 
         if (_count > 0)
         {
-            Array.Copy(_items, 0, newArray, 0, _count);
+            Array.Copy(current, 0, newArray, 0, _count);
         }
 
-        if (_items.Length > 0)
+        if (Interlocked.CompareExchange(ref _items, newArray, current) != current)
         {
-            ReturnArrayInternal(_items);
+            ReturnArray(newArray);
+            InvalidOperationException.Throw("The list was modified or disposed concurrently.");
         }
 
-        _items = newArray;
-        return _items.Length;
+        if (current.Length > 0)
+        {
+            ReturnArray(current);
+        }
+
+        // A Dispose that raced the swap may have missed the new array; reclaim it if so.
+        if (Disposed)
+        {
+            ReleaseItems();
+            ObjectDisposedException.ThrowIf(condition: true, this);
+        }
+
+        return newArray.Length;
+    }
+
+    private void ReleaseItems()
+    {
+        T[] items = Interlocked.Exchange(ref _items, []);
+        if (items.Length > 0)
+        {
+            ReturnArray(items);
+        }
     }
 
     /// <inheritdoc/>
@@ -207,15 +241,6 @@ public abstract class ArrayBackedList<T> : ContiguousList<T> where T : notnull
     /// <returns>A backing array with at least <paramref name="minimumCapacity"/> elements.</returns>
     protected abstract T[] GetNewArray(int minimumCapacity);
 
-    private void ReturnArrayInternal(T[] array)
-    {
-        if (Enumerating)
-        {
-            InvalidOperationException.Throw("Cannot return array while enumerating.");
-        }
-
-        ReturnArray(array);
-    }
 
     /// <summary>
     ///  Override to provide the logic for dealing with an array that is no longer needed
@@ -257,9 +282,17 @@ public abstract class ArrayBackedList<T> : ContiguousList<T> where T : notnull
     /// <param name="array">The array to copy to.</param>
     /// <param name="arrayIndex">The index in the array at which copying begins.</param>
     /// <param name="count">The number of elements to copy.</param>
+    /// <exception cref="ArgumentException">The source range extends beyond the end of the list.</exception>
     public void CopyTo(int index, T[] array, int arrayIndex, int count)
     {
-        // Delegate error checking to Array.Copy.
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+
+        if (count > _count - index)
+        {
+            throw new ArgumentException("The source range extends beyond the end of the list.");
+        }
+
         Array.Copy(_items, index, array, arrayIndex, count);
     }
 
@@ -268,9 +301,13 @@ public abstract class ArrayBackedList<T> : ContiguousList<T> where T : notnull
     {
         if (disposing)
         {
-            ReturnArrayInternal(_items);
-            _items = [];
+            if (Enumerating)
+            {
+                InvalidOperationException.Throw("Cannot return array while enumerating.");
+            }
+
             _count = 0;
+            ReleaseItems();
         }
     }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // See LICENSE file in the project root for full license information
 
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace Touki.Collections;
@@ -96,13 +97,32 @@ public class Cache<T> : DisposableBase where T : class, new()
             return;
         }
 
-        (t_localItem as IDisposable)?.Dispose();
+        ExceptionDispatchInfo? disposeFailure = null;
+        T? localItem = t_localItem;
         t_localItem = null;
+
+        try
+        {
+            (localItem as IDisposable)?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            disposeFailure = ExceptionDispatchInfo.Capture(exception);
+        }
 
         for (int i = 0; i < _itemsCache.Length; i++)
         {
-            (_itemsCache[i] as IDisposable)?.Dispose();
-            _itemsCache[i] = null;
+            T? item = Interlocked.Exchange(ref _itemsCache[i], value: null);
+            try
+            {
+                (item as IDisposable)?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                disposeFailure ??= ExceptionDispatchInfo.Capture(exception);
+            }
         }
+
+        disposeFailure?.Throw();
     }
 }

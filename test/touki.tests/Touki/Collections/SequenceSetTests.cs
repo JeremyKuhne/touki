@@ -15,6 +15,22 @@ public class SequenceSetTests
     }
 
     [TestMethod]
+    public void Constructor_CapacityAtMaximum_IsAccepted()
+    {
+        using SequenceSet<int> set = new(int.MaxValue / 4);
+
+        set.Count.Should().Be(0);
+    }
+
+    [TestMethod]
+    public void Constructor_CapacityAboveMaximum_ThrowsArgumentOutOfRangeException()
+    {
+        Action act = () => new SequenceSet<int>((int.MaxValue / 4) + 1);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [TestMethod]
     public void Count_NewSet_IsZero()
     {
         using SequenceSet<int> set = new();
@@ -52,6 +68,32 @@ public class SequenceSetTests
         set.Add([1, 2, 3], out int first).Should().BeTrue();
         set.Add([1, 2, 3], out int second).Should().BeFalse();
         second.Should().Be(first);
+    }
+
+    [TestMethod]
+    public void Add_SignedZeros_ReturnsSameHandle()
+    {
+        using SequenceSet<float> set = new();
+        set.Add([0f], out int first).Should().BeTrue();
+
+        set.Contains([-0f]).Should().BeTrue();
+        set.Add([-0f], out int second).Should().BeFalse();
+
+        second.Should().Be(first);
+        set.Count.Should().Be(1);
+    }
+
+    [TestMethod]
+    public void Add_EqualDecimalsWithDifferentScales_ReturnsSameHandle()
+    {
+        using SequenceSet<decimal> set = new();
+        set.Add([1.0m], out int first).Should().BeTrue();
+
+        set.Contains([1.00m]).Should().BeTrue();
+        set.Add([1.00m], out int second).Should().BeFalse();
+
+        second.Should().Be(first);
+        set.Count.Should().Be(1);
     }
 
     [TestMethod]
@@ -234,5 +276,75 @@ public class SequenceSetTests
         SequenceSet<int> set = new();
         Action act = set.Dispose;
         act.Should().NotThrow();
+    }
+
+    [TestMethod]
+    public void Add_AfterDispose_ThrowsObjectDisposedException()
+    {
+        SequenceSet<int> set = new();
+        set.Add([1, 2]);
+        set.Dispose();
+
+        Action act = () => set.Add([3]);
+        act.Should().Throw<ObjectDisposedException>();
+    }
+
+    [TestMethod]
+    public void Clear_AfterDispose_ThrowsObjectDisposedException()
+    {
+        SequenceSet<int> set = new();
+        set.Add([1, 2]);
+        set.Dispose();
+
+        Action act = set.Clear;
+        act.Should().Throw<ObjectDisposedException>();
+    }
+
+    [TestMethod]
+    public void Add_GrowthWhileAnotherWriterIsActive_ThrowsAndLeavesLookupsWorking()
+    {
+        using SequenceSet<int> set = new();
+        set.Add([1]);
+        int[] sequence = new int[1024];
+        set.TestAccessor.Dynamic._writerState = 1;
+        try
+        {
+            Action act = () => set.Add(sequence);
+            act.Should().Throw<InvalidOperationException>();
+            set.Add([1]).Should().BeFalse();
+        }
+        finally
+        {
+            set.TestAccessor.Dynamic._writerState = 0;
+        }
+
+        set.Add(sequence).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void Dispose_WhileWriterIsActive_WaitsForWriterBeforeReturningBuffers()
+    {
+        SequenceSet<int> set = new();
+        set.Add([1]);
+        set.TestAccessor.Dynamic._writerState = 1;
+
+        Task dispose = Task.Run(set.Dispose);
+        try
+        {
+            SpinWait.SpinUntil(() => (bool)set.TestAccessor.Dynamic.Disposed, TimeSpan.FromSeconds(30)).Should().BeTrue();
+            dispose.IsCompleted.Should().BeFalse();
+            ((int[]?)set.TestAccessor.Dynamic._buckets).Should().NotBeNull();
+        }
+        finally
+        {
+            set.TestAccessor.Dynamic._writerState = 0;
+        }
+
+        dispose.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue();
+
+        int[]? buckets = set.TestAccessor.Dynamic._buckets;
+        buckets.Should().BeNull();
+        Action act = () => set.Add([2]);
+        act.Should().Throw<ObjectDisposedException>();
     }
 }
